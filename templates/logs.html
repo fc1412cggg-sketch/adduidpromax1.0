@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}Logs - AXC UID Bypass{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Activity Logs <small>Complete login attempt history</small></h1>
+    </div>
+    <div class="btn-group">
+        <button class="btn btn-danger btn-sm" onclick="clearLogs()">
+            <i class="fas fa-trash"></i> Clear Logs
+        </button>
+        <button class="btn btn-outline btn-sm" onclick="refreshData()">
+            <i class="fas fa-sync-alt"></i> Refresh
+        </button>
+    </div>
+</div>
+
+<!-- Filter -->
+<div class="card mb-2">
+    <div class="flex flex-wrap gap-2">
+        <div style="flex:1;min-width:200px;">
+            <input type="text" class="form-control" id="searchLogs" placeholder="Search UID or IP..." onkeyup="filterLogs()">
+        </div>
+        <select class="form-control" id="filterStatus" style="width:150px;" onchange="filterLogs()">
+            <option value="">All Status</option>
+            <option value="ALLOWED">Allowed</option>
+            <option value="BLOCKED">Blocked</option>
+        </select>
+        <span style="display:flex;align-items:center;color:var(--text-muted);font-size:13px;">
+            Total: <strong id="logCount">{{ logs|length }}</strong>
+        </span>
+    </div>
+</div>
+
+<!-- Logs Table -->
+<div class="card">
+    <div class="table-container">
+        <table id="logsTable">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>UID</th>
+                    <th>IP Address</th>
+                    <th>Timestamp</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                <tr class="log-row" data-uid="{{ log.uid }}" data-ip="{{ log.ip }}" data-status="{{ log.status }}">
+                    <td>{{ log.id }}</td>
+                    <td><strong>{{ log.uid }}</strong></td>
+                    <td>{{ log.ip or 'Unknown' }}</td>
+                    <td>{{ log.ts|ctime }}</td>
+                    <td><span class="badge-status {{ log.status|lower }}">{{ log.status }}</span></td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" class="text-center" style="padding:60px;color:var(--text-muted);">
+                        <i class="fas fa-inbox" style="font-size:48px;display:block;margin-bottom:16px;opacity:0.3;"></i>
+                        <h3 style="color:var(--text-secondary);">No logs available</h3>
+                        <p style="font-size:14px;">Login attempts will appear here</p>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+function filterLogs() {
+    const search = document.getElementById('searchLogs').value.toLowerCase();
+    const status = document.getElementById('filterStatus').value;
+    const rows = document.querySelectorAll('.log-row');
+    let count = 0;
+    
+    rows.forEach(row => {
+        const uid = row.dataset.uid.toLowerCase();
+        const ip = row.dataset.ip.toLowerCase();
+        const rowStatus = row.dataset.status;
+        
+        const matchesSearch = uid.includes(search) || ip.includes(search);
+        const matchesStatus = !status || rowStatus === status;
+        
+        if (matchesSearch && matchesStatus) {
+            row.style.display = '';
+            count++;
+        } else {
+            row.style.display = 'none';
+        }
+    });
+    
+    document.getElementById('logCount').textContent = count;
+}
+
+async function clearLogs() {
+    if (!confirm('Delete all logs? This cannot be undone.')) return;
+    
+    try {
+        const data = await apiCall('/api/logs/clear', 'POST');
+        if (data.status === 'success') {
+            showToast('Logs cleared');
+            location.reload();
+        } else {
+            showToast('Failed to clear logs', 'error');
+        }
+    } catch (e) {
+        showToast('Error clearing logs', 'error');
+    }
+}
+
+async function refreshData() {
+    try {
+        const data = await apiCall('/api/logs');
+        showToast('Logs refreshed');
+        location.reload();
+    } catch (e) {
+        showToast('Error refreshing logs', 'error');
+    }
+}
+</script>
+{% endblock %}

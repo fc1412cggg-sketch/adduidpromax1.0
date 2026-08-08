@@ -1,0 +1,216 @@
+{% extends "base.html" %}
+
+{% block title %}UIDs - AXC UID Bypass{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>UID Management <small>Manage authorized UIDs</small></h1>
+    </div>
+    <div class="btn-group">
+        <button class="btn btn-primary btn-sm" onclick="showBulkAdd()">
+            <i class="fas fa-upload"></i> Bulk Add
+        </button>
+        <button class="btn btn-outline btn-sm" onclick="refreshData()">
+            <i class="fas fa-sync-alt"></i> Refresh
+        </button>
+    </div>
+</div>
+
+<!-- Add Single UID -->
+<div class="card mb-2">
+    <div class="flex flex-wrap gap-2" style="align-items:end;">
+        <div style="flex:1;min-width:200px;">
+            <label style="font-size:13px;color:var(--text-secondary);">Add Single UID</label>
+            <input type="text" class="form-control" id="singleUidInput" placeholder="Enter UID">
+        </div>
+        <button class="btn btn-success" onclick="addSingleUid()">
+            <i class="fas fa-plus"></i> Add
+        </button>
+    </div>
+</div>
+
+<!-- UID List -->
+<div class="card">
+    <div class="flex flex-between mb-2">
+        <div class="card-title" style="margin-bottom:0;">
+            <i class="fas fa-id-card" style="color:var(--accent-cyan);"></i> 
+            Authorized UIDs <span style="color:var(--text-muted);font-weight:400;font-size:13px;">({{ uids|length }})</span>
+        </div>
+        <div>
+            <span style="font-size:13px;color:var(--text-muted);">Source: 
+                <span style="color:var(--accent-green);">Local</span> 
+                <span style="color:var(--accent-cyan);">| Firebase</span>
+            </span>
+        </div>
+    </div>
+    
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>UID</th>
+                    <th>Source</th>
+                    <th>Last Attempts</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for uid_info in uids %}
+                <tr>
+                    <td><strong>{{ uid_info.uid }}</strong></td>
+                    <td>
+                        <span class="badge-status {{ uid_info.source }}">
+                            {{ uid_info.source|upper }}
+                        </span>
+                    </td>
+                    <td>
+                        {% if uid_info.history %}
+                            {% for h in uid_info.history %}
+                                <span class="badge-status {{ h.status|lower }}" style="font-size:10px;">
+                                    {{ h.status }}: {{ h.count }}
+                                </span>
+                            {% endfor %}
+                        {% else %}
+                            <span style="color:var(--text-muted);font-size:13px;">No activity</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <button class="btn btn-danger btn-sm" onclick="deleteUid('{{ uid_info.uid }}')">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                        <button class="btn btn-outline btn-sm" onclick="checkUid('{{ uid_info.uid }}')">
+                            <i class="fas fa-search"></i>
+                        </button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4" class="text-center" style="padding:60px;color:var(--text-muted);">
+                        <i class="fas fa-users" style="font-size:48px;display:block;margin-bottom:16px;opacity:0.3;"></i>
+                        <h3 style="color:var(--text-secondary);">No UIDs added</h3>
+                        <p style="font-size:14px;">Add UIDs above to authorize them</p>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Bulk Add Modal -->
+<div id="bulkModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.7);z-index:1000;align-items:center;justify-content:center;backdrop-filter:blur(4px);">
+    <div class="card" style="max-width:500px;width:90%;position:relative;">
+        <div style="position:absolute;top:12px;right:16px;">
+            <button onclick="closeBulkModal()" style="background:none;border:none;color:var(--text-muted);font-size:24px;cursor:pointer;">&times;</button>
+        </div>
+        <h3 style="margin-bottom:16px;">Bulk Add UIDs</h3>
+        <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px;">Enter one UID per line</p>
+        <textarea class="form-control" id="bulkUidInput" rows="6" placeholder="1234567890&#10;0987654321&#10;1122334455" style="font-family:monospace;"></textarea>
+        <div class="btn-group mt-2">
+            <button class="btn btn-primary" onclick="bulkAddUids()">
+                <i class="fas fa-upload"></i> Add All
+            </button>
+            <button class="btn btn-outline" onclick="closeBulkModal()">Cancel</button>
+        </div>
+        <div id="bulkResult" style="margin-top:12px;"></div>
+    </div>
+</div>
+
+<script>
+function showBulkAdd() {
+    document.getElementById('bulkModal').style.display = 'flex';
+}
+
+function closeBulkModal() {
+    document.getElementById('bulkModal').style.display = 'none';
+    document.getElementById('bulkResult').textContent = '';
+}
+
+async function addSingleUid() {
+    const input = document.getElementById('singleUidInput');
+    const uid = input.value.trim();
+    
+    if (!uid) {
+        showToast('Please enter a UID', 'warning');
+        return;
+    }
+    
+    try {
+        const data = await apiCall('/api/uids/add', 'POST', { uid });
+        if (data.status === 'success') {
+            showToast(`UID ${uid} added`);
+            input.value = '';
+            location.reload();
+        } else {
+            showToast(data.message || 'Failed to add UID', 'error');
+        }
+    } catch (e) {
+        showToast('Error adding UID', 'error');
+    }
+}
+
+async function bulkAddUids() {
+    const text = document.getElementById('bulkUidInput').value;
+    const uids = text.split('\n').map(s => s.trim()).filter(s => s && s.length > 0);
+    
+    if (uids.length === 0) {
+        showToast('Please enter at least one UID', 'warning');
+        return;
+    }
+    
+    document.getElementById('bulkResult').innerHTML = '<span style="color:var(--text-secondary);">Processing...</span>';
+    
+    try {
+        const data = await apiCall('/api/uids/bulk', 'POST', { uids });
+        document.getElementById('bulkResult').innerHTML = `
+            <div style="color:var(--accent-green);">
+                ✅ Added: ${data.added.length} UIDs
+                ${data.failed.length > 0 ? `<br><span style="color:var(--accent-red);">❌ Failed: ${data.failed.length}</span>` : ''}
+            </div>
+        `;
+        showToast(`Added ${data.added.length} UIDs`);
+        setTimeout(() => location.reload(), 1000);
+    } catch (e) {
+        document.getElementById('bulkResult').innerHTML = '<span style="color:var(--accent-red);">Error processing</span>';
+        showToast('Error adding UIDs', 'error');
+    }
+}
+
+async function deleteUid(uid) {
+    if (!confirm(`Remove UID ${uid}?`)) return;
+    
+    try {
+        const data = await apiCall(`/api/uids/delete/${uid}`, 'DELETE');
+        if (data.status === 'success') {
+            showToast(`UID ${uid} removed`);
+            location.reload();
+        } else {
+            showToast('Failed to remove UID', 'error');
+        }
+    } catch (e) {
+        showToast('Error removing UID', 'error');
+    }
+}
+
+async function checkUid(uid) {
+    try {
+        const data = await apiCall(`/api/uids/check/${uid}`);
+        const status = data.authorized ? '✅ Authorized' : '❌ Not Authorized';
+        showToast(`UID ${uid}: ${status} (${data.source})`);
+    } catch (e) {
+        showToast('Error checking UID', 'error');
+    }
+}
+
+async function refreshData() {
+    location.reload();
+}
+</script>
+
+<style>
+.badge-status.local { background: rgba(0, 230, 118, 0.15); color: var(--accent-green); }
+.badge-status.firebase { background: rgba(0, 212, 255, 0.15); color: var(--accent-cyan); }
+.badge-status.none { background: rgba(255, 82, 82, 0.15); color: var(--accent-red); }
+</style>
+{% endblock %}

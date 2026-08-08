@@ -1,0 +1,28 @@
+@echo off
+title AXC UID DASHBOARD STARTER
+echo ==========================================
+echo    STARTING AXC UID HANDLER DASHBOARD
+echo ==========================================
+echo.
+
+:: Check if requirements are installed
+echo [1/3] Checking dependencies...
+pip install -r requirements.txt --quiet
+
+:: Start the Python application in a new window
+echo [2/3] Launching Flask Server...
+start "AXC DASHBOARD SERVER" cmd /c "python app.py"
+
+:: Wait for a few seconds for the server to start
+timeout /t 5 /nobreak > nul
+
+:: Open the browser to localhost
+echo [3/3] Opening Dashboard in Browser...
+start http://localhost:5000
+
+echo.
+echo ==========================================
+echo    DASHBOARD IS NOW RUNNING!
+echo    KEEP THE SERVER WINDOW OPEN.
+echo ==========================================
+pause
